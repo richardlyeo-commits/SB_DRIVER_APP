@@ -229,7 +229,7 @@
 <div class="wrap">
 
   <div class="topbar">
-    <h1>🚌 기사 사건·전입전출 입력 <span class="badge" id="version_badge">v20261210-01</span></h1>
+    <h1>🚌 기사 사건·전입전출 입력 <span class="badge" id="version_badge">v20261211-01</span></h1>
   </div>
   <details id="git_box" style="margin-bottom:10px;">
     <summary style="cursor:pointer;font-weight:700;font-size:13px;">⚙ 깃허브 저장 설정</summary>
@@ -647,7 +647,7 @@ function 동기화상태표시(연결됨, 문구){
 진단적기('로컬 저장 전용 모드 - 이 브라우저의 localStorage에만 저장됩니다');
 
 // ===================================================================
-// 깃허브 저장 (v20261210-01)
+// 깃허브 저장 (v20261211-01)
 //  - 자료는 비공개 저장소의 data/driver-events.json 파일 하나에 저장합니다.
 //  - 열 때 : 깃허브와 이 컴퓨터를 비교해서 새것을 가져오거나 올립니다.
 //  - 고칠 때 : 1.5초 뒤 자동으로 깃허브에 저장합니다.
@@ -667,14 +667,14 @@ function 깃주소(){ return 'https://api.github.com/repos/' + 깃설정읽기()
 function 깃머리(){ return { Authorization:'Bearer ' + 깃설정읽기().토큰, Accept:'application/vnd.github+json' }; }
 
 // 지금 화면의 자료를 글자 한 덩어리로 만듦 (비교용)
-function 지금내용(){ return JSON.stringify({ 사건목록, 전입목록, 로스터목록 }); }
+function 지금내용(){ return JSON.stringify({ 사건목록, 전입목록 }); }   // 명단은 drivers.json 에 따로 저장
 // 깃허브에서 받은 글자를 같은 모양으로 맞춤
 function 정규화(내용){
   const o = JSON.parse(내용);
-  return JSON.stringify({ 사건목록:o.사건목록||[], 전입목록:o.전입목록||[], 로스터목록:o.로스터목록||[] });
+  return JSON.stringify({ 사건목록:o.사건목록||[], 전입목록:o.전입목록||[] });
 }
 function 자료비었나(내용){
-  try{ const o = JSON.parse(내용); return ((o.사건목록||[]).length + (o.전입목록||[]).length + (o.로스터목록||[]).length) === 0; }
+  try{ const o = JSON.parse(내용); return ((o.사건목록||[]).length + (o.전입목록||[]).length) === 0; }
   catch(e){ return true; }
 }
 function 깃상태(켜짐, 글){ 동기화상태표시(켜짐, 글); 진단적기(글); }
@@ -719,7 +719,6 @@ function 내용적용(내용){
   const o = JSON.parse(내용);
   사건목록   = Array.isArray(o.사건목록)   ? o.사건목록   : [];
   전입목록   = Array.isArray(o.전입목록)   ? o.전입목록   : [];
-  로스터목록 = Array.isArray(o.로스터목록) ? o.로스터목록 : [];
   깃마지막내용 = 지금내용();
   try{ localStorage.setItem(깃마지막키, 깃마지막내용); }catch(e){}
   깃적용중 = true;
@@ -734,7 +733,8 @@ async function 깃동기화(){
     const 원격 = await 깃읽기();
     깃sha = 원격.sha;
     const 내것 = 지금내용();
-    const 마지막 = localStorage.getItem(깃마지막키) || '';
+    let 마지막 = localStorage.getItem(깃마지막키) || '';
+    try{ if (마지막) 마지막 = 정규화(마지막); }catch(e){}   // 예전 형식(명단 포함)이면 지금 모양으로 맞춤
     if (원격.없음){                                       // 깃허브에 아직 파일이 없음
       깃준비 = true;
       if (!자료비었나(내것)) await 깃쓰기(내것);           // 이 컴퓨터 내용을 처음으로 올림
@@ -755,6 +755,7 @@ async function 깃동기화(){
       }
     }
     깃상태(true, '깃허브에 저장됩니다 · ' + new Date().toLocaleTimeString('ko-KR'));
+    try{ await 명단동기화(); }catch(e){ 진단적기('명단 ❌ ' + 오류설명(e)); }   // 노선별 명단(drivers.json)도 맞춤
   }catch(e){ 깃준비 = false; 깃상태(false, '❌ ' + 오류설명(e)); }
 }
 
@@ -778,6 +779,118 @@ async function 깃저장실행(){
     if (e.message === '충돌'){ await 깃동기화(); }       // 다른 컴퓨터가 먼저 저장했으면 다시 비교
     else 깃상태(false, '❌ 저장 실패 - ' + 오류설명(e) + ' (이 컴퓨터에는 저장됨)');
   }
+}
+
+// ===================================================================
+// 노선별 명단 저장 (v20261211-01)
+//  - 명단은 전화 검색 화면과 같은 파일(data/drivers.json)을 씁니다.
+//  - 열 때 : 깃허브의 명단을 가져옵니다.
+//  - 고칠 때(전입·전출·노선이동·명단 통째 수정) : 바뀐 사람만 골라서 깃허브 파일에 반영합니다.
+//    (전화 검색 화면에서 따로 고친 전화번호·차번호는 건드리지 않습니다)
+// ===================================================================
+const 명단파일 = 'data/drivers.json';
+const 명단더러움키 = 'sb_driver_roster_dirty';   // 아직 깃허브에 못 올린 명단 변경이 있다는 표시
+const 명단기준키 = 'sb_driver_roster_base';      // 깃허브에서 마지막으로 받은 명단 (바뀐 곳 찾기용)
+let 명단기준 = [];
+try{ 명단기준 = JSON.parse(localStorage.getItem(명단기준키)) || []; }catch(e){ 명단기준 = []; }
+let 명단준비 = false;
+let 명단타이머 = null;
+let 명단저장중 = false;
+const 숫자만 = t => String(t || '').replace(/\D/g, '');
+
+function 명단주소(){ return 'https://api.github.com/repos/' + 깃설정읽기().저장소 + '/contents/' + 명단파일; }
+async function 명단읽기(){
+  const r = await fetch(명단주소() + '?t=' + Date.now(), { headers: 깃머리() });
+  if (r.status === 404) return { 없음:true, 목록:[], sha:'' };
+  if (!r.ok) throw new Error(String(r.status));
+  const j = await r.json();
+  const bytes = Uint8Array.from(atob(j.content.replace(/\n/g, '')), x => x.charCodeAt(0));
+  const 목록 = JSON.parse(new TextDecoder().decode(bytes));
+  if (!Array.isArray(목록)) throw new Error('명단 파일 모양이 다릅니다');
+  return { 없음:false, 목록, sha:j.sha };
+}
+// 파일의 한 줄 {route,name,phone,car} → 화면용 {성명,노선,전화,차량}
+function 명단화면용(목록){
+  return 목록.map((d, i) => ({
+    id: 'd' + i + '-' + Math.random().toString(36).slice(2, 6),
+    성명: String(d.name || '').trim(), 노선: String(d.route || '').trim(),
+    전화: d.phone || '', 차량: d.car || ''
+  })).filter(x => x.성명);
+}
+function 명단기준저장(){
+  명단기준 = 로스터목록.map(x => ({ id:x.id, 성명:x.성명, 노선:x.노선, 전화:x.전화||'', 차량:x.차량||'' }));
+  try{ localStorage.setItem(명단기준키, JSON.stringify(명단기준)); localStorage.removeItem(명단더러움키); }catch(e){}
+}
+// 깃허브 명단을 가져와서 화면에 적용 (이 컴퓨터에 아직 못 올린 변경이 있으면 먼저 올림)
+async function 명단동기화(){
+  const 원격 = await 명단읽기();
+  const 더러움 = localStorage.getItem(명단더러움키) === '1';
+  if (더러움){ 명단준비 = true; await 명단저장실행(); return; }
+  명단준비 = true;
+  if (원격.없음) return;                       // 파일이 없으면 이 컴퓨터 명단을 그대로 둠 (고칠 때 새로 만듦)
+  로스터목록 = 명단화면용(원격.목록);
+  깃적용중 = true;
+  try{ 로스터그리기(); } finally { 깃적용중 = false; }
+  명단기준저장();
+  진단적기('명단 ' + 로스터목록.length + '명 · 깃허브(drivers.json)에서 가져옴 · ' + new Date().toLocaleTimeString('ko-KR'));
+}
+// 명단이 바뀌었을 때 불림 → 1.5초 뒤 저장
+function 명단저장예약(){
+  try{ localStorage.setItem(명단더러움키, '1'); }catch(e){}
+  if (!명단준비 || !깃사용가능()) return;
+  clearTimeout(명단타이머);
+  명단타이머 = setTimeout(명단저장실행, 1500);
+}
+async function 명단저장실행(){
+  if (!깃사용가능()) return;
+  if (명단저장중){ 명단저장예약(); return; }
+  명단저장중 = true;
+  try{
+    for (let 시도 = 0; 시도 < 2; 시도++){
+      const 원격 = await 명단읽기();
+      const 목록 = 원격.목록;
+      const 기준 = new Map(명단기준.map(x => [x.id, x]));
+      const 지금 = new Map(로스터목록.map(x => [x.id, x]));
+      // 같은 사람 찾기 : 이름과 전화번호가 같은 줄
+      const 찾기 = x => 목록.filter(d => String(d.name || '').trim() === x.성명 && 숫자만(d.phone) === 숫자만(x.전화));
+      let 바뀜 = 0;
+      기준.forEach((b, id) => {                                   // 명단에서 빠진 사람 → 파일에서도 뺌
+        if (!지금.has(id)) 찾기(b).forEach(d => { 목록.splice(목록.indexOf(d), 1); 바뀜++; });
+      });
+      지금.forEach((x, id) => {
+        const b = 기준.get(id);
+        if (b){                                                   // 있던 사람 : 노선·전화·차량이 바뀌었을 때만 고침
+          if (b.노선 !== x.노선 || b.전화 !== x.전화 || b.차량 !== x.차량)
+            찾기(b).forEach(d => { d.route = x.노선; d.phone = x.전화; d.car = x.차량; 바뀜++; });
+        } else {                                                  // 새로 들어온 사람
+          const 같은이름 = 목록.filter(d => String(d.name || '').trim() === x.성명);
+          if (같은이름.length > 0){
+            같은이름.forEach(d => { if (x.노선 && d.route !== x.노선){ d.route = x.노선; 바뀜++; }
+                                    if (x.전화 && !d.phone){ d.phone = x.전화; 바뀜++; }
+                                    if (x.차량 && !d.car){ d.car = x.차량; 바뀜++; } });
+          } else { 목록.push({ route:x.노선, name:x.성명, phone:x.전화 || '', car:x.차량 || '' }); 바뀜++; }
+        }
+      });
+      if (바뀜 > 0){
+        const bytes = new TextEncoder().encode(JSON.stringify(목록, null, 1));
+        const body = { message:'기사 명단 저장 ' + new Date().toLocaleString('ko-KR'),
+                       content: btoa(Array.from(bytes, b => String.fromCharCode(b)).join('')) };
+        if (원격.sha) body.sha = 원격.sha;
+        const r = await fetch(명단주소(), { method:'PUT', headers: 깃머리(), body: JSON.stringify(body) });
+        if (r.status === 409 || r.status === 422){ if (시도 === 0) continue; throw new Error('충돌'); }
+        if (!r.ok) throw new Error(String(r.status));
+      }
+      // 저장 끝 : 깃허브 파일 그대로 다시 화면에 맞춤
+      로스터목록 = 명단화면용(목록);
+      깃적용중 = true;
+      try{ 로스터그리기(); } finally { 깃적용중 = false; }
+      명단기준저장();
+      깃상태(true, '명단 깃허브에 저장됨 · ' + new Date().toLocaleTimeString('ko-KR'));
+      return;
+    }
+  }catch(e){
+    깃상태(false, '❌ 명단 저장 실패 - ' + 오류설명(e) + ' (이 컴퓨터에는 저장됨, 다시 열면 다시 올립니다)');
+  } finally { 명단저장중 = false; }
 }
 
 // 설정 칸
@@ -1110,7 +1223,7 @@ function 저장하기(){
   // 직접 확인해 주세요 (고칠 때 화면에도 안내가 나옵니다).
   if (!수정중){
     if (구분 === '전입' || 구분 === '노선이동'){
-      로스터_추가수정(성명, 노선);
+      로스터_추가수정(성명, 노선, (구분 === '전입' ? 개인전화 : ''), (구분 === '전입' ? 개인차량 : ''));
     } else if (구분 === '전출'){
       로스터_삭제(성명);
     }
@@ -1514,15 +1627,16 @@ function 모달닫기(결과){
 // ===================================================================
 
 // 전입/노선이동: 이미 명단에 있는 이름이면 노선만 바꾸고, 없으면 새로 추가
-function 로스터_추가수정(성명, 노선){
+function 로스터_추가수정(성명, 노선, 전화 = '', 차량 = ''){
   const 기존 = 로스터목록.filter(x => x.성명 === 성명);
   if (db사용가능){
     if (기존.length > 0) 기존.forEach(x => { try{ db.doc('roster/' + x.id).update({ 노선 }); }catch(e){} });
     else { try{ db.collection('roster').doc().set({ 성명, 노선 }); }catch(e){} }
   } else {
-    if (기존.length > 0) 기존.forEach(x => x.노선 = 노선);
-    else 로스터목록.push({ id:'local-'+Date.now()+'-'+Math.random().toString(36).slice(2,6), 성명, 노선 });
+    if (기존.length > 0) 기존.forEach(x => { x.노선 = 노선; if (전화 && !x.전화) x.전화 = 전화; if (차량 && !x.차량) x.차량 = 차량; });
+    else 로스터목록.push({ id:'local-'+Date.now()+'-'+Math.random().toString(36).slice(2,6), 성명, 노선, 전화, 차량 });
     로스터그리기();
+    명단저장예약();                 // 깃허브 drivers.json 에도 반영
   }
 }
 
@@ -1535,9 +1649,17 @@ function 로스터_삭제(성명){
   } else {
     로스터목록 = 로스터목록.filter(x => x.성명 !== 성명);
     로스터그리기();
+    명단저장예약();                 // 깃허브 drivers.json 에서도 뺌
   }
 }
 
+// 화면·인쇄에 쓸 노선 목록 : 정해 둔 노선 뒤에, 명단에만 있는 노선(빈 노선 포함)을 붙임
+function 노선들(){
+  const 여분 = [];
+  로스터목록.forEach(x => { if (!ROUTES.includes(x.노선) && !여분.includes(x.노선)) 여분.push(x.노선); });
+  return ROUTES.concat(여분);
+}
+const 노선이름 = r => r ? r + '번' : '노선 미지정';
 function 로스터그리기(){
   로컬저장();                      // 명단이 바뀔 때도 이 브라우저에 한 벌 보관
   const 칸 = $('roster_list');
@@ -1550,13 +1672,13 @@ function 로스터그리기(){
   }
 
   let html = '';
-  ROUTES.forEach(노선 => {
+  노선들().forEach(노선 => {
     const 사람들 = 로스터목록
       .filter(x => x.노선 === 노선)
       .sort((a,b) => a.성명.localeCompare(b.성명, 'ko'));
     if (사람들.length === 0) return;
     html += `<div class="route-block">
-      <div class="route-head"><span>${노선}번</span><span>${사람들.length}명</span></div>
+      <div class="route-head"><span>${노선이름(노선)}</span><span>${사람들.length}명</span></div>
       <div class="route-body">`;
     사람들.forEach((p, idx) => {
       html += `<div class="person"><span class="idx">${idx+1}</span><span>${p.성명}</span></div>`;
@@ -1584,13 +1706,13 @@ function 인쇄하기(){
   $('print_title_out').textContent = $('f_print_title').value.trim() || '노선별 기사 명단';
 
   let 인쇄html = '';
-  ROUTES.forEach(노선 => {
+  노선들().forEach(노선 => {
     const 사람들 = 로스터목록
       .filter(x => x.노선 === 노선)
       .sort((a,b) => a.성명.localeCompare(b.성명, 'ko'));
     if (사람들.length === 0) return;
     인쇄html += `<div class="print-block">
-      <div class="print-head"><span>${노선}번</span><span>${사람들.length}명</span></div>
+      <div class="print-head"><span>${노선이름(노선)}</span><span>${사람들.length}명</span></div>
       <table>`;
     사람들.forEach((p, idx) => {
       인쇄html += `<tr><td class="seq">${idx+1}</td><td>${p.성명}</td><td></td></tr>`;
@@ -1610,11 +1732,11 @@ function 명단편집토글(){
   const 열릴예정 = 패널.classList.contains('hidden');
   if (열릴예정){
     let html = '';
-    ROUTES.forEach(노선 => {
+    노선들().forEach(노선 => {
       const 이름들 = 로스터목록.filter(x => x.노선 === 노선).sort((a,b) => a.성명.localeCompare(b.성명,'ko')).map(x => x.성명);
       // 노선별 칸을 하나의 묶음(div)으로 감싸서, 두 개씩 가로로 나란히 배치되게 함
       html += `<div>
-        <label>${노선}번 <span class="hint">${이름들.length}명</span></label>
+        <label>${노선이름(노선)} <span class="hint">${이름들.length}명</span></label>
         <textarea id="roster_ta_${노선}" rows="4" placeholder="한 줄에 한 명씩">${이름들.join('\n')}</textarea>
       </div>`;
     });
@@ -1623,39 +1745,35 @@ function 명단편집토글(){
   패널.classList.toggle('hidden');
 }
 
-// 명단 전체 적용: 지금 텍스트칸 내용으로 로스터 컬렉션 전체를 바꿔치기함
+// 명단 전체 적용: 지금 텍스트칸 내용으로 명단을 바꿈
+// - 이름이 같은 사람은 전화번호·차량번호를 그대로 이어받습니다.
+// - 깃허브가 연결돼 있으면 data/drivers.json 에도 반영됩니다.
 async function 명단전체적용(){
+  const 쓴것 = new Set();                     // 이미 이어받은 기존 줄 (같은 사람 두 번 방지)
   const 새명단 = [];
-  ROUTES.forEach(노선 => {
+  노선들().forEach(노선 => {
     const 글 = $('roster_ta_' + 노선).value;
     글.split('\n').map(s => s.trim()).filter(s => s !== '').forEach(성명 => {
-      새명단.push({ 성명, 노선 });
+      // 같은 이름 + 같은 노선 → 같은 이름 순으로 기존 줄을 찾음
+      const 후보 = 로스터목록.filter(x => x.성명 === 성명 && !쓴것.has(x.id));
+      const 기존 = 후보.find(x => x.노선 === 노선) || 후보[0];
+      if (기존){ 쓴것.add(기존.id); 새명단.push({ ...기존, 노선 }); }
+      else 새명단.push({ id:'local-'+Date.now()+'-'+Math.random().toString(36).slice(2,6), 성명, 노선, 전화:'', 차량:'' });
     });
   });
 
   const 할까 = await 커스텀확인('지금 명단 ' + 로스터목록.length + '명을 지우고,\n새로 입력한 ' + 새명단.length + '명으로 바꿀까요?');
   if (!할까) return;
-
-  if (db사용가능){
-    try{
-      // 기존 명단을 전부 지우고
-      await Promise.all(로스터목록.map(x => db.doc('roster/' + x.id).delete()));
-      // 새 명단을 하나씩 추가 (전부 저장될 때까지 기다림)
-      await Promise.all(새명단.map(x => db.collection('roster').doc().set(x)));
-    }catch(e){
-      // 저장이 실패했는데 "저장됐다"고 알려주면 안 되므로, 실패를 그대로 알립니다
-      알림('명단 저장에 실패했습니다. 화면을 새로고침한 뒤 다시 시도해 주세요.');
-      return;
-    }
-    명단편집토글();
-    알림('명단 ' + 새명단.length + '명이 저장되었습니다.');
-  } else {
-    // 저장소에 연결이 안 된 상태 : 이 화면에만 임시로 들어갑니다 (새로고침하면 사라짐)
-    로스터목록 = 새명단.map(x => ({ id:'local-'+Date.now()+'-'+Math.random().toString(36).slice(2,6), ...x }));
-    로스터그리기();
-    명단편집토글();
-    알림('⚠ 저장소에 연결되지 않아 이 화면에만 들어갔습니다. 새로고침하면 사라집니다.');
+  if (로스터목록.length >= 10 && 새명단.length < 로스터목록.length / 2){
+    const 정말 = await 커스텀확인('명단이 절반 아래로 줄어듭니다.\n(' + 로스터목록.length + '명 → ' + 새명단.length + '명)\n정말 맞나요?');
+    if (!정말) return;
   }
+
+  로스터목록 = 새명단;
+  로스터그리기();
+  명단편집토글();
+  명단저장예약();
+  알림('명단 ' + 새명단.length + '명이 적용되었습니다. ' + (깃사용가능() ? '곧 깃허브에도 저장됩니다.' : '⚠ 깃허브 설정 전이라 이 컴퓨터에만 저장됩니다.'));
 }
 
 // ===================================================================
