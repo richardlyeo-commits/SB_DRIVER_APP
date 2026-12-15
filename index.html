@@ -2,7 +2,7 @@
 <!--
   ===================================================================
   기사 사건·전입전출 입력 도구
-  버전 : v20261125-02
+  버전 : v20261215-01
   (버전 표기 방법 : 날짜 8자리 + 그날의 몇 번째 수정인지 2자리
    예) v20261125-02 = 2026년 11월 25일에 두 번째로 고친 버전)
 
@@ -20,6 +20,11 @@
   - 이 화면(코드) 저장소에는 자료가 들어가지 않습니다. 자료는 비공개 저장소에만 둡니다.
   - 화면 위 [깃허브 저장 설정]에 저장소와 열쇠를 한 번 넣으면 됩니다.
     (CCTV·전화 검색 화면과 같은 주소의 같은 브라우저라면 이미 들어 있습니다.)
+
+  [v20261215-01에서 바뀐 것]
+  - 노선별 명단 인쇄를 '장갑 불출 대장' 모양(제목 + 노선 4칸 + 순/성명/빈칸 2개 + 총인원)으로 바꿨습니다.
+  - 제목, 오른쪽 문구(예: 1인당 3장), 빈칸 머리글(예: 수령·서명), 용지 방향,
+    인쇄할 노선을 직접 고를 수 있습니다. (적은 내용은 이 브라우저에 기억됩니다)
 
   [v20261125-02에서 바뀐 것 - 중요]
   - 깃허브(GitHub Pages) 주소로 열어서 쓰신다는 것을 확인하여,
@@ -205,31 +210,53 @@
   .modal-btns{ display:flex; gap:10px; }
   .modal-btns button{ flex:1; padding:12px; }
 
-  /* ===== 인쇄 전용 (노선별 명단을 A4 한 장으로 인쇄) =====
+  /* ===== 인쇄 전용 ('장갑 불출 대장' 모양 명단) =====
      평소 화면에는 안 보이다가, 인쇄할 때만 다른 모든 것을 숨기고
-     이 부분만 보이도록 만든 영역입니다. */
+     이 부분만 보이도록 만든 영역입니다.
+     (용지 방향 @page 는 인쇄하기 버튼을 누를 때 아래 #page_style 에 적어 넣습니다) */
   #print_area{ display:none; }
   @media print{
-    @page{ size:A4 landscape; margin:8mm; }
-    body *{ visibility:hidden; }
-    #print_area, #print_area *{ visibility:visible; }
-    #print_area{ display:block; position:absolute; left:0; top:0; width:100%; }
+    /* 인쇄할 때는 대장(#print_area)만 남기고 나머지 화면은 아예 치웁니다.
+       (숨기기만 하면 자리는 남아서 빈 종이가 여러 장 나오기 때문입니다) */
+    .wrap > *:not(#print_area){ display:none !important; }
+    body{ margin:0; padding:0; background:#fff; }
+    .wrap{ margin:0; padding:0; max-width:none; width:100%; }
+    #print_area{ display:block; width:100%; }
   }
-  .print-title{ text-align:center; font-size:22px; font-weight:800; margin-bottom:10px; }
-  .print-grid{ display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; align-items:start; }
-  .print-block{ border:1px solid #333; break-inside:avoid; }
-  .print-head{ background:#8dc63f; color:#000; font-weight:700; text-align:center; padding:3px 8px; font-size:12px; display:flex; justify-content:space-between; }
-  .print-block table{ width:100%; border-collapse:collapse; font-size:11px; }
-  .print-block td{ border:1px solid #bbb; padding:1px 4px; }
-  .print-block td.seq{ width:20px; color:#555; text-align:center; }
-  .print-total{ text-align:right; font-size:12px; margin-top:8px; }
+  /* 배경색(초록 띠)도 종이에 나오게 하는 설정 */
+  #print_area{ -webkit-print-color-adjust:exact; print-color-adjust:exact; color:#000; background:#fff; }
+  /* 맨 위 : 제목(가운데) + 오른쪽 문구 */
+  .gp-head{ position:relative; display:flex; align-items:center; justify-content:center; height:var(--hh); }
+  .gp-title{ font-size:30pt; font-weight:800; letter-spacing:1px; }
+  .gp-right{ position:absolute; right:2mm; bottom:2mm; font-weight:800; color:#1f6fc5; font-size:19pt; white-space:nowrap; }
+  .gp-right b{ color:#e0161b; font-size:30pt; }
+  /* 노선 4칸 */
+  .gp-page{ display:grid; grid-template-columns:repeat(4, 1fr); border-top:1.5px solid #222; border-left:1.5px solid #222; }
+  .gp-col{ border-right:1.5px solid #222; }
+  /* 한 줄 = 순 | 성명 | 빈칸 | 빈칸 */
+  .gp-row{ display:grid; grid-template-columns:15% 33% 26% 26%; height:var(--rh); line-height:var(--rh); font-size:var(--fs); border-bottom:1px solid #333; overflow:hidden; }
+  .gp-row > div{ border-right:1px solid #333; text-align:center; white-space:nowrap; overflow:hidden; }
+  .gp-row > div:last-child{ border-right:none; }
+  .gp-row .n{ font-weight:700; }
+  .gp-row .s{ text-align:right; padding-right:1.2mm; }
+  .gp-bar{ display:block; background:#8dc63f; font-weight:800; text-align:center; font-size:calc(var(--fs) * 1.25); }
+  .gp-bar > div{ border-right:none; }
+  .gp-sub{ font-weight:700; background:#fff; }
+  .gp-sub .s{ text-align:center; padding-right:0; }
+  .gp-total{ display:block; text-align:right; font-weight:700; font-size:calc(var(--fs) * 1.3); padding-right:1.5mm; }
+  .gp-total > div{ border-right:none; text-align:right; }
+  /* '인쇄할 노선' 체크 목록(화면용) */
+  .print-routes{ display:flex; flex-wrap:wrap; gap:6px 14px; margin:4px 0 2px; }
+  .print-routes label{ display:flex; align-items:center; gap:5px; font-size:14px; margin:0; font-weight:400; }
+  .print-routes input{ width:auto; margin:0; }
 </style>
+<style id="page_style"></style>
 </head>
 <body>
 <div class="wrap">
 
   <div class="topbar">
-    <h1>🚌 기사 사건·전입전출 입력 <span class="badge" id="version_badge">v20261211-01</span></h1>
+    <h1>🚌 기사 사건·전입전출 입력 <span class="badge" id="version_badge">v20261215-01</span></h1>
   </div>
   <details id="git_box" style="margin-bottom:10px;">
     <summary style="cursor:pointer;font-weight:700;font-size:13px;">⚙ 깃허브 저장 설정</summary>
@@ -516,23 +543,37 @@
     <button class="btn-main" style="width:100%" onclick="엑셀전체다운로드()">📊 전체 엑셀 파일 다운로드 (.xlsx)</button>
   </div>
 
-  <!-- ===== 노선별 명단 인쇄(A4 한 장) ===== -->
+  <!-- ===== 노선별 명단 인쇄 ('장갑 불출 대장' 모양, A4 한 장) ===== -->
   <div class="card">
-    <h2><span class="icon">🖨️</span>노선별 명단 인쇄</h2>
+    <h2><span class="icon">🖨️</span>노선별 명단 인쇄 (불출 대장 모양)</h2>
     <div class="sub" style="margin:0 0 10px 0;">
-      제목을 적고 <b>[인쇄하기]</b>를 누르면, 위 노선별 기사 명단을 노선마다 칸으로
-      나눠 A4 용지 한 장에 맞춘 인쇄 화면을 띄워 줍니다.
-      (인쇄 창이 뜨면 용지 방향은 <b>가로</b>로 바꿔 주세요.)
+      아래 칸을 채우고 <b>[인쇄하기]</b>를 누르면, 위 노선별 기사 명단이 노선마다 칸으로 나뉘어
+      A4 한 장에 나옵니다. 이름 오른쪽에 <b>빈칸 2개</b>가 있어서 서명·확인을 손으로 적을 수 있습니다.
+      적은 내용은 이 브라우저에 기억됩니다. 칸을 비워 두면 그 자리는 인쇄되지 않습니다.
     </div>
-    <label>인쇄 제목</label>
-    <input type="text" id="f_print_title" lang="ko" value="노선별 기사 명단" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <label>제목 (예: [장갑 불출 대장])</label>
+    <input type="text" id="f_print_title" lang="ko" value="[장갑 불출 대장]" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="인쇄설정저장()">
+    <label>오른쪽 위 문구 (예: 1인당 <u>3</u>장 → 앞 글 · 빨간 큰 글 · 뒤 글)</label>
+    <div style="display:flex; gap:8px;">
+      <input type="text" id="f_print_r1" lang="ko" value="1인당" placeholder="앞 글" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="인쇄설정저장()">
+      <input type="text" id="f_print_r2" lang="ko" value="3" placeholder="빨간 큰 글" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="인쇄설정저장()">
+      <input type="text" id="f_print_r3" lang="ko" value="장" placeholder="뒤 글" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="인쇄설정저장()">
+    </div>
+    <label>이름 오른쪽 빈칸 2개의 머리글 (예: 수령 · 서명. 비워 두면 빈칸으로 나옵니다)</label>
+    <div style="display:flex; gap:8px;">
+      <input type="text" id="f_print_c1" lang="ko" value="" placeholder="첫째 빈칸 머리글" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="인쇄설정저장()">
+      <input type="text" id="f_print_c2" lang="ko" value="" placeholder="둘째 빈칸 머리글" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="인쇄설정저장()">
+    </div>
+    <label>용지 방향</label>
+    <select id="f_print_dir" onchange="인쇄설정저장()">
+      <option value="portrait">세로 (불출 대장처럼)</option>
+      <option value="landscape">가로</option>
+    </select>
+    <label>인쇄할 노선 (체크한 노선만 인쇄됩니다)</label>
+    <div class="print-routes" id="print_routes"></div>
     <button class="btn-main" style="width:100%;margin-top:12px" onclick="인쇄하기()">🖨️ 인쇄하기</button>
   </div>
-  <div id="print_area">
-    <div class="print-title" id="print_title_out"></div>
-    <div class="print-grid" id="print_grid"></div>
-    <div class="print-total" id="print_total_out"></div>
-  </div>
+  <div id="print_area"></div>
 
   <!-- 저장소 연결이 어디까지 됐는지 알려주는 줄 (문제가 생겼을 때 원인 찾기용) -->
   <div id="diag" class="diag">연결 진단 : 시작 전</div>
@@ -1668,6 +1709,7 @@ function 로스터그리기(){
 
   if (로스터목록.length === 0){
     칸.innerHTML = '<div class="empty">아직 명단이 없습니다. 위 [✏️ 명단 가져오기] 버튼으로 처음 명단을 넣어주세요.</div>';
+    try{ 인쇄설정그리기(); }catch(e){}
     return;
   }
 
@@ -1686,43 +1728,146 @@ function 로스터그리기(){
     html += `</div></div>`;
   });
   칸.innerHTML = html || '<div class="empty">노선이 지정된 기사가 없습니다.</div>';
+  try{ 인쇄설정그리기(); }catch(e){}   // 인쇄 카드의 노선 체크 목록도 새 명단에 맞춰 다시 그림
 }
 
 // ===================================================================
-// 8-1) 노선별 명단을 A4 한 장짜리 인쇄 화면으로 만들기
+// 8-1) 노선별 명단을 '장갑 불출 대장' 모양으로 A4 한 장에 인쇄하기
 // ===================================================================
-/* 화면에 있는 "노선별 기사 명단" 카드를 그대로 인쇄하면 위아래로 길게
-   잘려서 여러 장이 나옵니다. 그래서 인쇄할 때만 쓰는 별도 영역(#print_area)을
-   만들어서, 노선들을 4칸씩 가로로 나란히 배치해 사진처럼 한 장에
-   들어가도록 했습니다. [인쇄하기]를 누르면 :
-     1) 지금 명단으로 #print_area 안을 채우고
-     2) 브라우저의 인쇄 기능(window.print)을 바로 띄웁니다.
-   인원이 지금(130명 안팎)보다 많이 늘어나면 글씨가 저절로 작아지지는
-   않아서 한 장에 안 들어갈 수도 있습니다. 그럴 땐 인쇄 창에서
-   "배율" 또는 "한 페이지에 맞추기"를 줄여서 골라 주세요. */
+/* 화면의 "노선별 기사 명단"을 그대로 인쇄하면 위아래로 길게 잘립니다.
+   그래서 인쇄할 때만 쓰는 별도 영역(#print_area)에 대장 모양을 새로 그려서 인쇄합니다.
+     - 맨 위 : 제목 + 오른쪽 문구 (모두 위 카드에서 직접 적습니다)
+     - 노선 4칸 : 각 노선은 [초록 띠(노선 이름)] → [순 · 성명 · 빈칸 · 빈칸] → 사람들 순서
+     - 맨 아래 오른쪽 : 인쇄된 총인원
+   노선이 어느 칸(왼쪽부터 1~4번째)에 들어갈지는 아래 '인쇄칸배치'에 적혀 있습니다.
+   여기에 없는 노선은 가장 짧은 칸 아래에 자동으로 붙습니다. */
+const 인쇄칸배치 = [
+  ['1-1'],
+  ['5', 'P9901'],
+  ['5-2', '1-5'],
+  ['87', '60-1', '똑버스01']
+];
+const 인쇄설정키 = 'sb_driver_print_v1';     // 적어 둔 내용을 이 브라우저에 기억해 두는 이름
+
+// 이름에 < > & 같은 글자가 있어도 화면이 깨지지 않게 바꿔 주는 도우미
+function 글자안전(t){
+  return String(t == null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// 기억해 둔 설정 읽기 (없으면 기본값)
+function 인쇄설정읽기(){
+  const 기본 = { 제목:'[장갑 불출 대장]', 앞:'1인당', 강조:'3', 뒤:'장', 빈1:'', 빈2:'', 방향:'portrait', 뺀노선:null };
+  try{ return Object.assign(기본, JSON.parse(localStorage.getItem(인쇄설정키)) || {}); }
+  catch(e){ return 기본; }
+}
+// 인쇄에서 뺄 노선 목록 : 한 번도 고른 적 없으면 '정해 둔 노선(ROUTES) 밖의 노선'(정비·식당 등)을 뺀다
+function 뺄노선(설정){
+  if (Array.isArray(설정.뺀노선)) return 설정.뺀노선;
+  return 노선들().filter(r => !ROUTES.includes(r));
+}
+// 화면의 칸에 적힌 내용을 기억해 두기 (글자를 칠 때마다 자동으로 불립니다)
+function 인쇄설정저장(){
+  try{
+    const 체크들 = document.querySelectorAll('#print_routes input[type=checkbox]');
+    const 이전 = 인쇄설정읽기();
+    // 체크 목록이 아직 안 그려졌으면 예전에 고른 것을 그대로 둠
+    const 뺀노선 = 체크들.length ? Array.from(체크들).filter(c => !c.checked).map(c => c.dataset.r) : 이전.뺀노선;
+    localStorage.setItem(인쇄설정키, JSON.stringify({
+      제목: $('f_print_title').value, 앞: $('f_print_r1').value, 강조: $('f_print_r2').value, 뒤: $('f_print_r3').value,
+      빈1: $('f_print_c1').value, 빈2: $('f_print_c2').value, 방향: $('f_print_dir').value, 뺀노선
+    }));
+  }catch(e){}
+}
+// 기억해 둔 내용을 화면 칸에 채우고, 노선 체크 목록을 그리기 (명단이 바뀔 때마다 다시 불림)
+function 인쇄설정그리기(){
+  const 칸 = $('print_routes');
+  if (!칸) return;
+  const 설정 = 인쇄설정읽기();
+  // 사용자가 칸에 치고 있는 중에는 덮어쓰지 않도록, 포커스가 없는 칸만 채움
+  [['f_print_title','제목'],['f_print_r1','앞'],['f_print_r2','강조'],['f_print_r3','뒤'],['f_print_c1','빈1'],['f_print_c2','빈2'],['f_print_dir','방향']].forEach(([id,키]) => {
+    const el = $(id); if (el && document.activeElement !== el) el.value = 설정[키];
+  });
+  const 뺌 = 뺄노선(설정);
+  let html = '';
+  노선들().forEach(노선 => {
+    const 명 = 로스터목록.filter(x => x.노선 === 노선).length;
+    if (명 === 0) return;
+    html += `<label><input type="checkbox" data-r="${글자안전(노선)}" ${뺌.includes(노선) ? '' : 'checked'} onchange="인쇄설정저장()">${글자안전(노선이름(노선))} (${명}명)</label>`;
+  });
+  칸.innerHTML = html || '<span class="hint">명단이 아직 없습니다.</span>';
+}
+
 function 인쇄하기(){
   if (로스터목록.length === 0){ 알림('인쇄할 명단이 없습니다.'); return; }
+  인쇄설정저장();
+  const 설정 = 인쇄설정읽기();
+  const 뺌 = 뺄노선(설정);
 
-  $('print_title_out').textContent = $('f_print_title').value.trim() || '노선별 기사 명단';
-
-  let 인쇄html = '';
+  // 1) 인쇄할 노선별 사람들(가나다순)과 총인원
+  const 사람들표 = {};
+  let 합계 = 0;
   노선들().forEach(노선 => {
-    const 사람들 = 로스터목록
-      .filter(x => x.노선 === 노선)
-      .sort((a,b) => a.성명.localeCompare(b.성명, 'ko'));
+    if (뺌.includes(노선)) return;
+    const 사람들 = 로스터목록.filter(x => x.노선 === 노선).sort((a,b) => a.성명.localeCompare(b.성명, 'ko'));
     if (사람들.length === 0) return;
-    인쇄html += `<div class="print-block">
-      <div class="print-head"><span>${노선이름(노선)}</span><span>${사람들.length}명</span></div>
-      <table>`;
-    사람들.forEach((p, idx) => {
-      인쇄html += `<tr><td class="seq">${idx+1}</td><td>${p.성명}</td><td></td></tr>`;
-    });
-    인쇄html += `</table></div>`;
+    사람들표[노선] = 사람들;
+    합계 += 사람들.length;
   });
-  $('print_grid').innerHTML = 인쇄html;
-  $('print_total_out').textContent = '총 ' + 로스터목록.length + '명';
+  if (합계 === 0){ 알림('인쇄할 노선이 하나도 선택되지 않았습니다.'); return; }
 
-  // 화면에 그려질 시간을 아주 조금 준 뒤 인쇄 창을 띄움
+  // 2) 4칸에 노선 나눠 담기 (정해 둔 자리가 없는 노선은 가장 짧은 칸에)
+  const 칸들 = 인쇄칸배치.map(목록 => 목록.filter(r => 사람들표[r]));
+  const 한칸줄수 = 노선들목록 => 노선들목록.reduce((합, r) => 합 + 2 + 사람들표[r].length, 0) + Math.max(0, 노선들목록.length - 1);
+  Object.keys(사람들표).forEach(r => {
+    if (인쇄칸배치.some(목록 => 목록.includes(r))) return;
+    let 짧은 = 0;
+    칸들.forEach((c, i) => { if (한칸줄수(c) < 한칸줄수(칸들[짧은])) 짧은 = i; });
+    칸들[짧은].push(r);
+  });
+  // 가장 긴 칸 + 맨 아래 '총인원' 줄 하나
+  const 전체줄수 = Math.max(...칸들.map(한칸줄수)) + 1;
+
+  // 3) 용지 크기에 맞춰 줄 높이·글자 크기 정하기 (단위 mm)
+  const 가로 = 설정.방향 === 'landscape';
+  const 머리높이 = 가로 ? 14 : 18;
+  const 쓸높이 = (가로 ? 194 : 279) - 머리높이 - 3;          // 용지 높이 - 여백 - 제목 - 안전 여유
+  const 줄높이 = Math.min(9, 쓸높이 / 전체줄수);
+  const 글자 = Math.max(6, Math.min(12, 줄높이 * 1.95));      // pt
+
+  // 4) 줄 만드는 도우미
+  const 줄 = (a, b, c, d, 종류) => `<div class="gp-row ${종류 || ''}"><div class="s">${a}</div><div class="n">${b}</div><div>${c}</div><div>${d}</div></div>`;
+  const 빈줄 = () => 줄('', '', '', '');
+  const 띠 = 글 => `<div class="gp-row gp-bar"><div>${글}</div></div>`;
+
+  // 5) 칸마다 html 만들기
+  let 칸html = '';
+  칸들.forEach((목록, 번호) => {
+    let h = '', 줄수 = 0;
+    목록.forEach((r, i) => {
+      if (i > 0){ h += 빈줄(); 줄수++; }              // 노선 사이에 빈 줄 하나
+      h += 띠(글자안전(노선이름(r)));
+      h += 줄('순', '성명', 글자안전(설정.빈1), 글자안전(설정.빈2), 'gp-sub');
+      사람들표[r].forEach((p, k) => { h += 줄(k + 1, 글자안전(p.성명), '', ''); });
+      줄수 += 2 + 사람들표[r].length;
+    });
+    // 맨 아래까지 빈 줄로 채워서 용지 끝까지 칸이 이어지게 함 (마지막 칸의 맨 아래는 총인원)
+    const 마지막칸 = 번호 === 칸들.length - 1;
+    while (줄수 < 전체줄수 - (마지막칸 ? 1 : 0)){ h += 빈줄(); 줄수++; }
+    if (마지막칸) h += `<div class="gp-row gp-total"><div>${합계}명</div></div>`;
+    칸html += `<div class="gp-col">${h}</div>`;
+  });
+
+  // 6) 맨 위 제목 + 오른쪽 문구
+  const 오른쪽 = (설정.앞 || 설정.강조 || 설정.뒤)
+    ? `<div class="gp-right">${글자안전(설정.앞)} <b>${글자안전(설정.강조)}</b>${글자안전(설정.뒤)}</div>` : '';
+  $('print_area').style.setProperty('--hh', 머리높이 + 'mm');
+  $('print_area').style.setProperty('--rh', 줄높이 + 'mm');
+  $('print_area').style.setProperty('--fs', 글자 + 'pt');
+  $('print_area').innerHTML =
+    `<div class="gp-head"><div class="gp-title">${글자안전(설정.제목)}</div>${오른쪽}</div><div class="gp-page">${칸html}</div>`;
+
+  // 7) 용지 방향을 인쇄 설정에 적어 넣고, 화면에 그려질 시간을 아주 조금 준 뒤 인쇄 창을 띄움
+  $('page_style').textContent = `@page{ size:A4 ${가로 ? 'landscape' : 'portrait'}; margin:8mm; }`;
   setTimeout(() => window.print(), 50);
 }
 
