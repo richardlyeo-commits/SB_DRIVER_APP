@@ -2,7 +2,7 @@
 <!--
   ===================================================================
   기사 사건·전입전출 입력 도구
-  버전 : v20261216-01
+  버전 : v20261216-03
   (버전 표기 방법 : 날짜 8자리 + 그날의 몇 번째 수정인지 2자리
    예) v20261125-02 = 2026년 11월 25일에 두 번째로 고친 버전)
 
@@ -20,6 +20,16 @@
   - 이 화면(코드) 저장소에는 자료가 들어가지 않습니다. 자료는 비공개 저장소에만 둡니다.
   - 화면 위 [깃허브 저장 설정]에 저장소와 열쇠를 한 번 넣으면 됩니다.
     (CCTV·전화 검색 화면과 같은 주소의 같은 브라우저라면 이미 들어 있습니다.)
+
+  [v20261216-03에서 바뀐 것]
+  - 화면이 세로로 너무 길어서, 위쪽에 탭 3개(📝 입력 / 📋 기록 / 📇 명단·인쇄)를 두고
+    한 번에 한 묶음만 보이게 했습니다. 마지막에 보던 탭을 기억합니다.
+  - 노선별 기사 명단은 이름이 여러 칸으로 나란히 보여서 세로 길이가 줄었습니다.
+  - 맨 위의 긴 사용 안내는 [사용 안내]를 눌러야 펼쳐지도록 접어 두었습니다.
+
+  [v20261216-02에서 바뀐 것]
+  - 엑셀 라이브러리(SheetJS)를 불러오는 줄에 async 를 붙였습니다. 인터넷이 느리거나 그 주소가 막혀도
+    화면이 멈추지 않고(깃허브 연결 단추, 날짜 자동 입력 등) 바로 동작합니다.
 
   [v20261216-01에서 바뀐 것]
   - 브라우저 탭에 보이는 아이콘(🚌, 남색)과 짧은 탭 이름('기사 입력·명단')을 넣었습니다.
@@ -165,7 +175,9 @@
     padding:6px 10px; border-radius:8px 8px 0 0;
   }
   .route-body{ border:1px solid var(--border); border-top:none; border-radius:0 0 8px 8px; padding:4px 10px; }
-  .route-body .person{ display:flex; gap:8px; padding:4px 0; font-size:13px; border-bottom:1px dashed #eee; }
+  /* 노선 안의 이름들을 여러 줄(칸)로 나란히 흐르게 해서 세로 길이를 줄임 (폭이 넓으면 칸 수가 늘어남) */
+  .route-body{ column-width:92px; column-gap:12px; }
+  .route-body .person{ break-inside:avoid; display:flex; gap:8px; padding:4px 0; font-size:13px; border-bottom:1px dashed #eee; }
   .route-body .person:last-child{ border-bottom:none; }
   .route-body .person .idx{ color:var(--muted); width:22px; flex:none; }
   /* ===== 연결 진단 줄 ===== */
@@ -259,6 +271,13 @@
   .print-routes{ display:flex; flex-wrap:wrap; gap:6px 14px; margin:4px 0 2px; }
   .print-routes label{ display:flex; align-items:center; gap:5px; font-size:14px; margin:0; font-weight:400; }
   .print-routes input{ width:auto; margin:0; }
+
+  /* ===== 위쪽 탭 (스크롤해도 맨 위에 붙어 있음) ===== */
+  .tabs{ position:sticky; top:0; z-index:40; display:flex; gap:6px; background:var(--bg); padding:8px 0 10px; margin:0 0 6px; }
+  .tab-btn{ flex:1; padding:11px 4px; font-size:14px; border-radius:12px; background:#fff; color:#444; border:1.5px solid var(--border); }
+  .tab-btn.on{ background:var(--primary); color:#fff; border-color:var(--primary); }
+  /* 지금 탭이 아닌 카드는 접어서 감춤 (hidden 과 다른 이름을 써서 다른 기능과 섞이지 않게 함) */
+  .tab-off{ display:none !important; }
 </style>
 <style id="page_style"></style>
 </head>
@@ -266,7 +285,7 @@
 <div class="wrap">
 
   <div class="topbar">
-    <h1>🚌 기사 사건·전입전출 입력 <span class="badge" id="version_badge">v20261216-01</span></h1>
+    <h1>🚌 기사 사건·전입전출 입력 <span class="badge" id="version_badge">v20261216-03</span></h1>
   </div>
   <details id="git_box" style="margin-bottom:10px;">
     <summary style="cursor:pointer;font-weight:700;font-size:13px;">⚙ 깃허브 저장 설정</summary>
@@ -280,15 +299,25 @@
   <div class="sync-pill" id="sync_pill" style="margin-bottom:10px;">
     <span class="dot" id="sync_dot"></span><span id="sync_text">로컬 저장 준비 중…</span>
   </div>
-  <div class="sub">
-    매크로 보안 경고 없이 입력하는 화면입니다. 입력 후 <b>[추가]</b>를 누르면 목록에 쌓입니다.
-    <b>이 목록은 지금 쓰고 계신 이 컴퓨터(브라우저)에만 저장</b>되고, 다른 컴퓨터에서는 보이지 않습니다.
-    다 적으신 뒤에는 아래쪽 <b>[📊 전체 엑셀 파일 다운로드]</b> 버튼 한 번이면 엑셀 파일이 바로 만들어지고, 이 파일을 다른 컴퓨터로 옮기면 그 자료를 가져갈 수 있습니다.
-    (기존에 쓰던 엑셀 양식에 그대로 붙여넣고 싶을 때는 각 목록의 <b>[전체 복사]</b>도 그대로 쓸 수 있습니다.)
+  <details style="margin-bottom:6px;">
+    <summary style="cursor:pointer;font-weight:700;font-size:13px;">ℹ️ 사용 안내</summary>
+    <div class="sub">
+      매크로 보안 경고 없이 입력하는 화면입니다. 입력 후 <b>[추가]</b>를 누르면 목록에 쌓입니다.
+      <b>깃허브 저장 설정을 하면 다른 컴퓨터에서도 같은 내용이 보입니다.</b> 설정 전에는 지금 쓰고 계신 컴퓨터(브라우저)에만 저장됩니다.
+      다 적으신 뒤에는 <b>[📇 명단·인쇄]</b> 탭의 <b>[📊 전체 엑셀 파일 다운로드]</b> 버튼 한 번이면 엑셀 파일이 만들어집니다.
+      (기존 엑셀 양식에 붙여넣고 싶을 때는 <b>[📋 기록]</b> 탭 각 목록의 <b>[전체 복사]</b>를 쓰세요.)
+    </div>
+  </details>
+
+  <!-- ===== 위쪽 탭 : 누르면 그 묶음의 카드들만 보임 ===== -->
+  <div class="tabs" id="tabs">
+    <button type="button" class="tab-btn" data-tab="in"     onclick="탭선택('in')">📝 입력</button>
+    <button type="button" class="tab-btn" data-tab="rec"    onclick="탭선택('rec')">📋 기록</button>
+    <button type="button" class="tab-btn" data-tab="roster" onclick="탭선택('roster')">📇 명단·인쇄</button>
   </div>
 
   <!-- ===== 입력 카드 ===== -->
-  <div class="card">
+  <div class="card" data-tab="in">
     <h2><span class="icon">📝</span>입력폼</h2>
 
     <!-- 한글 입력 켜기/끄기 단추.
@@ -470,7 +499,7 @@
   </div>
 
   <!-- ===== 기사별 보기 ===== -->
-  <div class="card">
+  <div class="card" data-tab="rec">
     <h2><span class="icon">🔍</span>기사별 보기</h2>
     <div class="sub" style="margin:0 0 10px 0;">
       이름을 입력하면 그 기사의 현재 노선과, 지금까지 쌓인 사건·민원·인사이동 이력을 한 번에 모아 보여줍니다.
@@ -480,7 +509,7 @@
   </div>
 
   <!-- ===== 사건기록 목록 ===== -->
-  <div class="card">
+  <div class="card" data-tab="rec">
     <h2><span class="icon">📋</span>사건기록 시트에 붙여넣을 목록</h2>
     <div class="toolbar">
       <button class="small-btn" onclick="전체복사('event')">전체 복사</button>
@@ -492,7 +521,7 @@
   </div>
 
   <!-- ===== 장소별 통계 ===== -->
-  <div class="card">
+  <div class="card" data-tab="rec">
     <h2><span class="icon">📍</span>자주 발생하는 장소</h2>
     <div class="sub" style="margin:0 0 10px 0;">
       쌓인 사건기록을 장소별로 모아, 많이 나온 순서로 보여줍니다. 장소를 누르면 지도로 바로 연결됩니다.
@@ -501,7 +530,7 @@
   </div>
 
   <!-- ===== 전입전출 목록 ===== -->
-  <div class="card">
+  <div class="card" data-tab="rec">
     <h2><span class="icon">🔄</span>전입전출 시트에 붙여넣을 목록</h2>
     <div class="toolbar">
       <button class="small-btn" onclick="전체복사('move')">전체 복사</button>
@@ -518,7 +547,7 @@
   </div>
 
   <!-- ===== 노선별 기사 명단 ===== -->
-  <div class="card">
+  <div class="card" data-tab="roster">
     <h2><span class="icon">📇</span>노선별 기사 명단</h2>
     <div class="sub" style="margin:0 0 10px 0;">
       위 입력폼에서 <b>전입 · 전출 · 노선이동</b>을 추가하면 이 명단이 자동으로 바뀌고,
@@ -549,7 +578,7 @@
   </div>
 
   <!-- ===== 엑셀 자동 다운로드 ===== -->
-  <div class="card">
+  <div class="card" data-tab="roster">
     <h2><span class="icon">📊</span>엑셀 파일로 한 번에 받기</h2>
     <div class="sub" style="margin:0 0 10px 0;">
       버튼을 누르면 지금까지 쌓인 <b>사건기록 · 전입전출 · 노선별 명단</b>이
@@ -559,7 +588,7 @@
   </div>
 
   <!-- ===== 노선별 명단 인쇄 ('장갑 불출 대장' 모양, A4 한 장) ===== -->
-  <div class="card">
+  <div class="card" data-tab="roster">
     <h2><span class="icon">🖨️</span>노선별 명단 인쇄 (불출 대장 모양)</h2>
     <div class="sub" style="margin:0 0 10px 0;">
       아래 칸을 채우고 <b>[인쇄하기]</b>를 누르면, 위 노선별 기사 명단이 노선마다 칸으로 나뉘어
@@ -613,7 +642,9 @@
 
 <!-- 엑셀 파일(.xlsx)을 직접 만들어 주는 공개 라이브러리(SheetJS).
      이 한 줄 덕분에, 아래 '엑셀다운로드' 함수가 진짜 .xlsx 파일을 만들 수 있습니다. -->
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<!-- async = 이 엑셀 라이브러리가 늦게 오거나 못 와도, 아래 프로그램이 기다리지 않고 바로 시작합니다.
+     (엑셀 다운로드 단추를 누를 때 아직 안 왔으면 "잠시 후 다시 눌러주세요"라고 알려 줍니다) -->
+<script async src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script>
 /* ===================================================================
    기사 사건·전입전출 입력 도구 (v20261125-02)
@@ -1405,6 +1436,7 @@ function 그리기_표(종류, 목록, 필드){
 // ===================================================================
 // 목록의 [수정] 단추를 눌렀을 때
 function 한줄수정(종류, id){
+  탭선택('in', false);        // 입력폼이 있는 탭으로 먼저 이동
   const 목록 = (종류 === 'event') ? 사건목록 : 전입목록;
   const 기록 = 목록.find(x => x.id === id);
   if (!기록){ 알림('그 기록을 찾지 못했습니다.'); return; }
@@ -2259,4 +2291,52 @@ function 다음칸으로(현재id){
 입력순서.forEach(id => {
   $(id).addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
-   
+    // 여러 줄을 적는 칸(견습 내용, 메모)에서는 Enter 를 줄바꿈으로 씁니다.
+    // 다음 칸으로 넘어가려면 Tab 키를 누르시면 됩니다.
+    if (여러줄칸(id)) return;
+    e.preventDefault();
+    다음칸으로(id);
+  });
+});
+
+// ===================================================================
+// 위쪽 탭 (v20261216-03)
+// ===================================================================
+/* 카드마다 data-tab 이름표(in / rec / roster)가 붙어 있습니다.
+   탭을 누르면 그 이름표가 같은 카드만 보이고, 나머지 카드는 tab-off(안 보임)로 바뀝니다.
+   마지막에 본 탭은 이 브라우저에 기억해 두었다가 다음에 열 때 그대로 보여 줍니다. */
+const 탭이름표 = ['in', 'rec', 'roster'];
+function 탭선택(이름, 올라가기){
+  if (!탭이름표.includes(이름)) 이름 = 'in';
+  document.querySelectorAll('.card[data-tab]').forEach(카드 => {
+    카드.classList.toggle('tab-off', 카드.dataset.tab !== 이름);
+  });
+  document.querySelectorAll('.tab-btn').forEach(단추 => {
+    단추.classList.toggle('on', 단추.dataset.tab === 이름);
+  });
+  try{ localStorage.setItem('sb_driver_tab', 이름); }catch(e){}
+  if (올라가기 !== false) window.scrollTo({ top: 0 });
+}
+// 처음 열 때 : 마지막에 보던 탭 (없으면 입력 탭)
+(function 탭복원(){
+  let 저장 = 'in';
+  try{ 저장 = localStorage.getItem('sb_driver_tab') || 'in'; }catch(e){}
+  탭선택(저장, false);
+})();
+
+// 이 브라우저에 보관해 둔 내용이 있으면 먼저 불러옴
+// (저장소 연결이 안 되던 동안 입력한 것이 사라지지 않게 하는 안전장치)
+if (로컬불러오기()){
+  알림('이 컴퓨터에 보관돼 있던 내용을 불러왔습니다.');
+}
+
+// 처음 화면을 한 번 그려둠
+그리기();
+로스터그리기();
+깃동기화();                         // 깃허브와 비교해서 새것을 맞춤
+// 처음에는 아무 구분도 고르지 않은 상태이므로, 아래 입력칸들을 모두 숨겨 둡니다
+// (구분 버튼을 눌러야 그 구분에 맞는 칸들이 나타납니다)
+구분바뀜();
+</script>
+</body>
+</html>
