@@ -21,6 +21,17 @@
   - 화면 위 [깃허브 저장 설정]에 저장소와 열쇠를 한 번 넣으면 됩니다.
     (CCTV·전화 검색 화면과 같은 주소의 같은 브라우저라면 이미 들어 있습니다.)
 
+  [v20261218-01에서 바뀐 것]
+  - 쌍자음(ㄲㄸㅃㅆㅉ) 입력이 자꾸 단자음(ㄱㄷㅂㅅㅈ)으로 들어가던 문제를 고쳤습니다.
+    (예전 방식 : "방금 Shift를 눌렀는지"를 따로 기억해 두었다가 아니면 무조건
+     소문자로 되돌림 → 이 "기억"이 가끔 어긋나서, 진짜 Shift를 눌러 친 쌍자음까지
+     지워져 버렸습니다.
+     새 방식   : Caps Lock이 실제로 켜져 있을 때만 소문자로 되돌립니다. Caps Lock이
+     꺼져 있으면 친 그대로 두므로, Shift로 친 쌍자음이 더는 사라지지 않습니다.)
+  - '위반 내용'(과태료 등) 칸 아래에, 예전에 적었던 내용을 눌러서 바로 넣을 수 있는
+    버튼이 최근 10개까지 나타나게 했습니다. (카카오톡에서 예전 말풍선을 다시 보내듯,
+    매번 새로 치지 않고 눌러서 이어 붙일 수 있습니다.)
+
   [v20261216-04에서 바뀐 것]
   - 날짜가 더 이른 전입·전출·노선이동 기록을 나중에 입력해도, 명단이 거꾸로 되돌아가지 않습니다.
     (예: 12월 10일 '5-2로 노선이동'을 입력한 뒤, 11월 10일 '1-5 전입'을 빠뜨렸다며 추가하면
@@ -156,6 +167,15 @@
   th,td{ border-bottom:1px solid var(--border); padding:7px 5px; text-align:left; word-break:break-all; white-space:pre-wrap; }
   th{ color:var(--muted); font-weight:600; font-size:11px; }
 
+  /* '위반 내용' 등 반복 입력 칸 밑에, 예전에 적은 글을 눌러서 넣는 추천 버튼들 */
+  .suggest-row{ display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; align-items:center; }
+  .suggest-label{ width:100%; font-size:11px; color:var(--muted); margin-bottom:1px; }
+  .suggest-chip{
+    background:var(--primary-soft); color:var(--primary); padding:6px 11px; font-size:12px;
+    font-weight:600; border-radius:999px; white-space:nowrap;
+  }
+  .suggest-chip:active{ opacity:.7; }
+
   .toolbar{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; align-items:center; }
   .small-btn{ background:var(--primary-soft); color:var(--primary); padding:8px 13px; font-size:12.5px; border-radius:999px; }
   .small-btn.danger{ background:var(--danger-soft); color:var(--danger); }
@@ -290,7 +310,7 @@
 <div class="wrap">
 
   <div class="topbar">
-    <h1>🚌 기사 사건·전입전출 입력 <span class="badge" id="version_badge">v20261216-04</span></h1>
+    <h1>🚌 기사 사건·전입전출 입력 <span class="badge" id="version_badge">v20261218-01</span></h1>
   </div>
   <details id="git_box" style="margin-bottom:10px;">
     <summary style="cursor:pointer;font-weight:700;font-size:13px;">⚙ 깃허브 저장 설정</summary>
@@ -466,6 +486,7 @@
         <div id="wrap_detail">
           <label id="detail_label">위반 내용</label>
           <input type="text" id="f_detail" lang="ko" placeholder="예: 신호위반" autocapitalize="off" autocorrect="off" spellcheck="false">
+          <div id="detail_suggest" class="suggest-row"></div>
         </div>
       </div>
     </div>
@@ -1155,7 +1176,10 @@ function 구분바뀜(){
   if (!s.내용)   $('f_detail').value = '';
   if (!s.전입칸){ $('f_personalcar').value = ''; $('f_personalphone').value = ''; $('f_training').value = ''; }
 
-  // 4) 한 줄에 둘씩 놓은 묶음 중, 한쪽만 보이면 그 칸을 한 줄 전체로 넓혀 줌
+  // 4) '위반 내용'처럼 반복해서 적는 칸은, 예전에 적은 것 중 최근 것을 눌러서 넣게 보여줌
+  위반추천그리기();
+
+  // 5) 한 줄에 둘씩 놓은 묶음 중, 한쪽만 보이면 그 칸을 한 줄 전체로 넓혀 줌
   줄정리();
 }
 
@@ -1390,6 +1414,58 @@ function 그리기(){
   그리기_표('move',  전입목록, 이동필드);
   통계그리기();
   기사별그리기();
+  위반추천그리기();                // 자료가 새로 들어오거나 바뀌면 추천 버튼도 다시 모음
+}
+
+/* '위반 내용' 칸 밑에, 예전에 적은 글 중 최근 것(최대 10개)을 버튼으로 보여줌.
+   누르면 카카오톡에서 예전 말풍선을 다시 보내듯, 지금 칸에 그 글을 이어 붙여 줍니다. */
+let 위반추천목록 = [];
+function 위반추천그리기(){
+  const 칸 = $('detail_suggest');
+  if (!칸) return;
+  const s = 지금설정();
+  if (!s || !s.내용){ 칸.innerHTML = ''; 위반추천목록 = []; return; }   // 내용 칸이 안 보이면 추천도 숨김
+
+  const 본것 = new Set();
+  위반추천목록 = [];
+  사건목록
+    .slice()
+    .sort((a, b) => (b.created || 0) - (a.created || 0))   // 최근 것이 먼저 오도록
+    .forEach(x => {
+      const 글 = (x.위반 || '').trim();
+      if (!글 || 본것.has(글)) return;    // 빈 값이거나 이미 나온 글은 건너뜀
+      본것.add(글);
+      위반추천목록.push(글);
+    });
+  위반추천목록 = 위반추천목록.slice(0, 10);   // 너무 많으면 복잡하니 최근 10개까지만
+
+  칸.innerHTML = '';
+  if (위반추천목록.length === 0) return;
+
+  const 라벨 = document.createElement('div');
+  라벨.className = 'suggest-label';
+  라벨.textContent = '💬 예전에 적은 내용 (눌러서 넣기)';
+  칸.appendChild(라벨);
+
+  위반추천목록.forEach(글 => {
+    const 버튼 = document.createElement('button');
+    버튼.type = 'button';
+    버튼.className = 'suggest-chip';
+    버튼.textContent = 글;                    // textContent라서 글 안에 <, & 등이 있어도 안전함
+    버튼.addEventListener('click', () => 위반추천넣기(글));
+    칸.appendChild(버튼);
+  });
+}
+
+function 위반추천넣기(문구){
+  const 칸 = $('f_detail');
+  if (!칸) return;
+  const 지금값 = 칸.value.trim();
+  칸.value = 지금값 ? (지금값 + ', ' + 문구) : 문구;
+  // 이 칸은 한글 자동 입력 기능이 따로 상태를 기억하고 있으므로,
+  // 값을 직접 바꾼 뒤에는 그 기억도 지금 값에 맞춰 다시 잡아 둬야 꼬이지 않습니다.
+  if (typeof 상태초기화 === 'function') 상태초기화(칸);
+  칸.focus();
 }
 
 // 이름 하나를 검색해서, 그 사람의 현재 노선 + 사건/인사 이력을 전부 모아 보여줌
@@ -2187,20 +2263,36 @@ function 로마자를한글로(글){
   return 결과;
 }
 
-/* 쌍자음(ㄲㄸㅃㅆㅉ) 문제 해결 - v20261124-12
+/* 쌍자음(ㄲㄸㅃㅆㅉ) 문제 해결 - v20261124-12, v20261218-01에서 다시 고침
    두벌식에서 쌍자음은 'Shift를 누른 채' 쳐야 나옵니다 (Shift+ㄱ = ㄲ).
    그런데 Shift를 누르지 않았는데도 대문자가 들어오는 경우가 있습니다 :
      - Caps Lock(한글 상태에서는 쌍자음이 되면 안 됨)이 켜져 있을 때
      - 휴대폰 키보드가 첫 글자를 자동으로 대문자로 만들 때
-   그래서 "Shift를 실제로 눌렀는지"를 따로 기억해 두었다가,
-   Shift 없이 들어온 대문자는 소문자로 되돌려서 처리합니다. */
-let 쉬프트눌림 = false;
-document.addEventListener('keydown', (e) => { 쉬프트눌림 = !!e.shiftKey; }, true);
-document.addEventListener('keyup',   (e) => { if (e.key === 'Shift') 쉬프트눌림 = false; }, true);
 
-// Shift를 누르지 않았다면 대문자를 소문자로 되돌림
+   [v20261124-12의 방식 - 문제가 있었음]
+   "방금 Shift를 눌렀는지"를 keydown/keyup에서 따로 기억해 두었다가,
+   그 기억이 "Shift 안 눌렀음"이면 무조건 소문자로 되돌리는 방식이었습니다.
+   그런데 이 "기억"이 들어오는 글자 하나하나와 정확히 같은 타이밍에
+   맞아떨어져야 하는데, 키보드·브라우저 종류에 따라 어긋나는 경우가 있어서
+   진짜 Shift를 눌러 친 쌍자음까지 단자음으로 지워지는 일이 생겼습니다.
+
+   [v20261218-01의 방식]
+   "Shift를 눌렀는지"가 아니라 "Caps Lock이 켜져 있는지"를 봅니다.
+   Caps Lock은 눌렀다 떼는 한순간이 아니라 계속 켜져 있는 상태라서
+   훨씬 더 확실하게 알 수 있습니다. Caps Lock이 켜져 있을 때만 소문자로
+   되돌리고, 그 외에는(Caps Lock이 꺼져 있으면) 친 그대로 둡니다.
+   => 아는 바가 없을 때는 "손대지 않는 쪽"을 기본값으로 삼아서, 진짜
+      Shift로 친 쌍자음이 억울하게 사라지는 일을 막습니다. */
+let 캡스락켜짐 = false;
+document.addEventListener('keydown', (e) => {
+  if (typeof e.getModifierState === 'function'){
+    try{ 캡스락켜짐 = e.getModifierState('CapsLock'); }catch(err){ /* 모르면 그냥 둠 */ }
+  }
+}, true);
+
+// Caps Lock이 켜져 있을 때만 대문자를 소문자로 되돌림 (그 외에는 친 그대로 둠)
 function 글쇠정리(글자들){
-  return 쉬프트눌림 ? 글자들 : 글자들.toLowerCase();
+  return 캡스락켜짐 ? 글자들.toLowerCase() : 글자들;
 }
 
 // 칸마다 따로 기억해 두는 상태
