@@ -2,7 +2,8 @@
 <!--
   ===================================================================
   기사 사건·전입전출 입력 도구
-  버전 : v20261226-01
+  버전 : v20261230-01
+  [v20261230-01에서 바뀐 것] 기사별 보기를 정리 : 현재 노선·전화·차량번호를 한눈에, 노선 이동 경로와 이력을 시간순으로, 이름 일부만 쳐도 후보를 보여줌
   [v20261226-01에서 바뀐 것] 화면 맨 위에 다른 메뉴로 가는 메뉴 줄과 탭 아이콘 추가
   (버전 표기 방법 : 날짜 8자리 + 그날의 몇 번째 수정인지 2자리
    예) v20261125-02 = 2026년 11월 25일에 두 번째로 고친 버전)
@@ -190,6 +191,25 @@
     transition:opacity .25s; z-index:50; box-shadow:0 4px 14px rgba(0,0,0,.25);
   }
   .toast.show{ opacity:1; }
+
+  /* ===== 기사별 보기 정리 (v20261230-01) ===== */
+  .dv-card{ border:1.5px solid #d5d9e6; border-radius:12px; padding:11px 13px; margin:10px 0; background:#fafbff; }
+  .dv-name{ font-size:16px; font-weight:800; }
+  .dv-grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; margin-top:8px; }
+  .dv-cell{ background:#fff; border:1px solid #e1e4ef; border-radius:9px; padding:6px 9px; }
+  .dv-cell .k{ font-size:10.5px; color:var(--muted); }
+  .dv-cell .v{ font-size:14px; font-weight:700; word-break:break-all; }
+  .dv-cell a{ color:var(--primary); text-decoration:none; }
+  .dv-path{ margin-top:8px; font-size:13px; }
+  .dv-path b{ background:#eef1fa; border-radius:7px; padding:1px 7px; margin:0 1px; }
+  .dv-tl{ margin:4px 0 0 0; padding:0; list-style:none; border-left:3px solid #c9cff0; }
+  .dv-tl li{ padding:3px 0 3px 10px; font-size:12.5px; line-height:1.5; }
+  .dv-tl .d{ font-weight:700; color:#2c3552; }
+  .dv-tl .tag{ display:inline-block; font-size:11px; font-weight:700; border-radius:6px; padding:0 6px; margin:0 4px; background:#e6e9fb; }
+  .dv-tl .tag.out{ background:#fde4e4; }
+  .dv-tl .tag.in{ background:#dff3e4; }
+  .dv-pick{ margin:4px 6px 0 0; }
+  .dv-warn{ background:#fff4e5; border:1px solid #f0b357; color:#8a4b00; border-radius:9px; padding:6px 10px; font-size:12.5px; margin-top:8px; }
   .empty{ color:#a2a6b4; font-size:12.5px; padding:8px 0; }
 
   footer{ text-align:center; font-size:11px; color:#aaa; margin-top:18px; }
@@ -313,7 +333,7 @@
 <div class="wrap">
 
   <div class="topbar">
-    <h1>🚌 기사 사건·전입전출 입력 <span class="badge" id="version_badge">v20261226-01</span></h1>
+    <h1>🚌 기사 사건·전입전출 입력 <span class="badge" id="version_badge">v20261230-01</span></h1>
   </div>
   <details id="git_box" style="margin-bottom:10px;">
     <summary style="cursor:pointer;font-weight:700;font-size:13px;">⚙ 깃허브 저장 설정</summary>
@@ -1471,35 +1491,104 @@ function 위반추천넣기(문구){
   칸.focus();
 }
 
-// 이름 하나를 검색해서, 그 사람의 현재 노선 + 사건/인사 이력을 전부 모아 보여줌
+// 이름 하나를 검색해서, 그 사람의 현재 노선·전화·차량번호 + 노선 이동 경로 + 사건/인사 이력을 정리해서 보여줌
 $('f_search').addEventListener('input', 기사별그리기);
+
+// 이름 일부만 쳤을 때 후보 이름 찾기 (명단 + 사건 기록 + 전입전출 기록에 나온 이름)
+function 이름후보(조각){
+  const 이름들 = new Set();
+  로스터목록.forEach(x => 이름들.add(x.성명));
+  사건목록.forEach(x => { if (x.성명) 이름들.add(x.성명); });
+  전입목록.forEach(x => { if (x.성명) 이름들.add(x.성명); });
+  return Array.from(이름들).filter(n => n.indexOf(조각) >= 0).sort((a,b) => a.localeCompare(b,'ko')).slice(0, 12);
+}
+
 function 기사별그리기(){
   const 이름 = $('f_search').value.trim();
   const 칸 = $('search_result');
   if (!이름){ 칸.innerHTML = ''; return; }
 
-  const 현재 = 로스터목록.find(x => x.성명 === 이름);
+  const 현재들 = 로스터목록.filter(x => x.성명 === 이름);                      // 같은 이름이 둘 이상일 수도 있음
   const 사건들 = 사건목록.filter(x => x.성명 === 이름).sort((a,b) => (a.created||0) - (b.created||0));
-  const 이동들 = 전입목록.filter(x => x.성명 === 이름).sort((a,b) => (a.created||0) - (b.created||0));
+  // 인사 이력은 날짜순(같은 날이면 입력 순서)
+  const 이동들 = 전입목록.filter(x => x.성명 === 이름)
+    .sort((a,b) => String(a.날짜||'').localeCompare(String(b.날짜||'')) || (a.created||0) - (b.created||0));
 
-  if (!현재 && 사건들.length === 0 && 이동들.length === 0){
-    칸.innerHTML = '<div class="empty">일치하는 기록이 없습니다.</div>';
+  // 1) 정확히 같은 이름이 없으면 → 이름 일부로 후보를 보여줌
+  if (현재들.length === 0 && 사건들.length === 0 && 이동들.length === 0){
+    const 후보 = 이름후보(이름);
+    if (후보.length === 0){ 칸.innerHTML = '<div class="empty">일치하는 기록이 없습니다.</div>'; return; }
+    칸.innerHTML = '<div class="hint" style="margin:10px 0 2px;">같은 이름은 없습니다. 혹시 이분인가요? (눌러서 선택)</div>' +
+      후보.map(n => `<button type="button" class="small-btn dv-pick" data-pick="${글자안전(n)}">${글자안전(n)}</button>`).join('');
+    칸.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => {
+      $('f_search').value = b.dataset.pick;
+      if (typeof 상태초기화 === 'function') 상태초기화($('f_search'));   // 한글 입력 기능의 기억도 맞춤
+      기사별그리기();
+    }));
     return;
   }
 
-  let html = `<div style="margin:12px 0 8px; font-size:13.5px;"><b>${이름}</b>`;
-  html += 현재 ? ` · 현재 <b>${현재.노선}번</b> 노선` : ' · 현재 명단에 없음';
-  html += `</div>`;
+  // 2) 맨 위 요약 카드 : 현재 노선 · 전화 · 차량번호 · 건수
+  const 칸글 = (제목, 값) => `<div class="dv-cell"><div class="k">${제목}</div><div class="v">${값}</div></div>`;
+  const 전화글 = t => t ? `<a href="tel:${숫자만(t)}">${글자안전(t)}</a>` : '<span style="color:#a2a6b4">없음</span>';
+  const 차량글 = t => t ? 글자안전(t) : '<span style="color:#a2a6b4">없음</span>';
+  const 마지막전입 = 이동들.filter(x => x.구분 === '전입').pop();      // 전입 때 적어 둔 개인전화·개인차량
 
-  if (이동들.length > 0){
-    html += '<div class="hint" style="margin-bottom:4px;">인사 이력</div><table><tr><th>날짜</th><th>구분</th><th>노선변경</th><th>견습 내용</th><th>메모</th></tr>';
-    이동들.forEach(x => html += `<tr><td>${x.날짜||''}</td><td>${x.구분||''}</td><td>${x.노선변경||''}</td><td>${x.견습내용||''}</td><td>${x.메모||''}</td></tr>`);
-    html += '</table>';
+  let html = '';
+  if (현재들.length === 0){
+    html += `<div class="dv-card"><div class="dv-name">${글자안전(이름)}</div>
+      <div class="dv-grid">${칸글('현재 상태', '명단에 없음')}${칸글('인사 이동', 이동들.length + '회')}${칸글('사건·민원', 사건들.length + '건')}</div></div>`;
+  } else {
+    if (현재들.length > 1) html += `<div class="dv-warn">⚠ 같은 이름이 명단에 ${현재들.length}명 있습니다. 아래에 모두 보여 드리며, 인사·사건 이력은 이름이 같아서 한데 섞여 있을 수 있습니다.</div>`;
+    현재들.forEach(x => {
+      html += `<div class="dv-card"><div class="dv-name">${글자안전(x.성명)}</div><div class="dv-grid">` +
+        칸글('현재 노선', 글자안전(x.노선) + '번') + 칸글('전화번호', 전화글(x.전화)) + 칸글('차량번호', 차량글(x.차량)) +
+        칸글('인사 이동', 이동들.length + '회') + 칸글('사건·민원', 사건들.length + '건') + `</div>`;
+      // 전입 때 적은 값이 명단 값과 다르면 알려 줌
+      if (마지막전입){
+        const 다름 = [];
+        if (마지막전입.개인전화 && 숫자만(마지막전입.개인전화) !== 숫자만(x.전화)) 다름.push('전화 ' + 마지막전입.개인전화);
+        if (마지막전입.개인차량 && String(마지막전입.개인차량) !== String(x.차량)) 다름.push('차량 ' + 마지막전입.개인차량);
+        if (다름.length) html += `<div class="hint" style="margin:6px 0 0 0;">참고 : 전입 입력 때 적은 ${글자안전(다름.join(', '))} (지금 명단 값과 다름)</div>`;
+      }
+      html += '</div>';
+    });
   }
+
+  // 3) 노선 이동 경로 + 인사 이력 (시간순)
+  if (이동들.length > 0){
+    const 경로 = [];
+    이동들.forEach(x => {
+      if (x.구분 === '전출'){ 경로.push('전출'); return; }
+      const 조각 = String(x.노선변경 || '').split('→').map(t => t.trim());
+      if (x.구분 === '노선이동' && 조각.length === 2 && 조각[0] && 경로.length === 0) 경로.push(조각[0]);   // 처음 기록이 이동이면 출발 노선도 보여줌
+      const 도착 = 조각[조각.length - 1];
+      if (도착) 경로.push(도착);
+    });
+    html += '<div class="dv-path"><b style="background:none;padding:0">노선 이동 경로</b> ' +
+      경로.map(r => `<b>${글자안전(r)}${(r === '전출') ? '' : '번'}</b>`).join(' → ') + '</div>';
+
+    html += '<div class="hint" style="margin:10px 0 2px;">인사 이력 (날짜순)</div><ul class="dv-tl">';
+    이동들.forEach(x => {
+      const 종류 = x.구분 === '전출' ? 'out' : (x.구분 === '전입' ? 'in' : '');
+      const 덧 = [];
+      if (x.노선변경) 덧.push(글자안전(x.노선변경));
+      if (x.개인전화) 덧.push('전화 ' + 글자안전(x.개인전화));
+      if (x.개인차량) 덧.push('개인차량 ' + 글자안전(x.개인차량));
+      if (x.견습내용) 덧.push('견습: ' + 글자안전(x.견습내용));
+      if (x.메모) 덧.push('메모: ' + 글자안전(x.메모));
+      html += `<li><span class="d">${글자안전(x.날짜 || '')}</span><span class="tag ${종류}">${글자안전(x.구분 || '')}</span>${덧.join(' · ')}</li>`;
+    });
+    html += '</ul>';
+  }
+
+  // 4) 사건·민원 이력
   if (사건들.length > 0){
-    html += '<div class="hint" style="margin:10px 0 4px;">사건·민원 이력 (' + 사건들.length + '건)</div><table><tr><th>일시</th><th>구분</th><th>장소</th><th>내용</th></tr>';
-    사건들.forEach(x => html += `<tr><td>${x.발생일시||''}</td><td>${x.구분||''}</td><td>${x.장소||''}</td><td>${x.위반||''}</td></tr>`);
+    html += '<div class="hint" style="margin:10px 0 4px;">사건·민원 이력 (' + 사건들.length + '건)</div><table><tr><th>일시</th><th>구분</th><th>노선·차량</th><th>장소</th><th>내용</th></tr>';
+    사건들.forEach(x => html += `<tr><td>${글자안전(x.발생일시)}</td><td>${글자안전(x.구분)}</td><td>${글자안전(x.노선)}${x.차량 ? ' · ' + 글자안전(x.차량) : ''}</td><td>${글자안전(x.장소)}</td><td>${글자안전(x.위반)}</td></tr>`);
     html += '</table>';
+  } else {
+    html += '<div class="hint" style="margin:10px 0 0;">사건·민원 기록은 없습니다.</div>';
   }
   칸.innerHTML = html;
 }
